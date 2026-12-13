@@ -1,0 +1,33 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>SMLogix · Связи FBD</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f5;color:#173448;font:15px/1.45 system-ui}header{background:#123144;color:white;padding:18px 24px;display:flex;align-items:center;flex-wrap:wrap;gap:15px}header b{color:#76e3cb;letter-spacing:2px}header span{margin-left:auto}main{display:grid;grid-template-columns:300px 1fr;min-height:85vh}aside{background:white;padding:20px 14px;border-right:1px solid #ccd8de}input,button{font:inherit;border-radius:6px;padding:10px;width:100%;text-align:left;color:inherit}input{border:1px solid #afbec8;margin-bottom:12px}button{border:1px solid transparent;cursor:pointer;background:white;overflow-wrap:anywhere}button:hover{background:#edf6f6;border-color:#6baea6}button.active{background:#126b69;color:white}#list{max-height:72vh;overflow:auto}article{padding:24px;min-width:0}h1{margin:0 0 8px;font-size:25px;overflow-wrap:anywhere}h2{font-size:16px;color:#466174}small{display:block;opacity:.78}section{background:white;border:1px solid #dce4e8;border-radius:10px;padding:16px;min-width:0}section button{margin:4px 0;background:#f0f6f7;border-left:3px solid #28978b}#cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:22px 0}p{overflow-wrap:anywhere}footer{padding:16px 24px;color:#526977;font-size:13px}summary{cursor:pointer}#ports{white-space:pre-wrap;overflow-wrap:anywhere} @media(max-width:780px){main,#cols{grid-template-columns:1fr}#list{max-height:24vh}article{padding:15px}}
+</style>
+<header><b>SMLOGIX</b><strong id="file"></strong><span id="stats"></span></header>
+<main><aside><input id="q" type="search" aria-label="Поиск" placeholder="Блок, вывод или номер"><small id="hits"></small><div id="list"></div></aside>
+<article><h1 id="title"></h1><small id="meta"></small><div id="cols"><section><h2>Входящие связи</h2><div id="up"></div></section><section><h2>Исходящие связи</h2><div id="down"></div></section></div>
+<section><details open><summary>Выводы блока и коды типов</summary><p id="ports"></p></details></section><p id="notice"></p></article></main>
+<footer>Локальный просмотр распознанных записей. Щёлкните по связи, чтобы перейти к соседнему блоку. Проверка в редакторе и компиляция не выполнялись.</footer>
+<script type="application/json" id="data">__PAYLOAD__</script>
+<script>
+const el=id=>document.getElementById(id),D=JSON.parse(el('data').textContent),B=new Map(D.blocks.map(v=>[v.offset,v])),P=new Map(D.blocks.flatMap(v=>v.pins.map(p=>[p.id,p.label.trim()||'•']))),S=D.summary;
+let active;
+const caption=v=>v.index<0?'Внешние выводы':'№ '+v.index+'   '+v.name;
+el('file').textContent=D.name;el('stats').textContent='Блоков '+S.blocks+'   ·   Связей '+S.links+'   ·   Формат '+S.format_code;
+el('notice').textContent=(S.scope==='main sheet'?'Главная схема. ':'Частичный разбор. В старых форматах линии могут не отображаться. ')+'Структурных замечаний '+S.warnings+'.';
+function btn(parent,text,v){const b=document.createElement('button');b.textContent=text;b.onclick=()=>show(v);parent.append(b);return b}
+function filter(){const q=el('q').value.toLowerCase(),box=el('list');box.replaceChildren();let n=0;
+for(const v of B.values()){if(![caption(v),...v.pins.map(p=>p.label)].some(x=>x.toLowerCase().includes(q)))continue;
+if(++n<=800){const b=btn(box,caption(v),v);b.dataset.id=v.offset;b.classList.toggle('active',v===active)}}
+el('hits').textContent='Найдено '+n+(n>800?' · Показаны первые 800':'')}
+function show(v){active=v;el('title').textContent=caption(v);el('meta').textContent='Смещение '+v.offset+'   ·   Код '+v.code+(v.x==null?'':'   ·   X '+v.x+'   Y '+v.y);
+for(const b of el('list').children)b.classList.toggle('active',+b.dataset.id===v.offset);
+el('ports').textContent=v.pins.map(p=>(p.direction==='in'?'Вход   ':'Выход   ')+(P.get(p.id)||'•')+'   ·   '+p.type_code).join('\n')||'Нет распознанных выводов';
+for(const up of [true,false]){const box=el(up?'up':'down');box.replaceChildren();
+for(const w of D.wires){if((up?w.target_block:w.source_block)!==v.offset)continue;
+const other=B.get(up?w.source_block:w.target_block);if(!other){box.append('Неизвестный вывод ');continue}
+const b=btn(box,caption(other),other),s=document.createElement('small');s.textContent=(P.get(w.source)||'?')+' → '+(P.get(w.target)||'?');b.append(s)}
+if(!box.childNodes.length)box.textContent='Нет распознанных связей'}}
+el('q').oninput=filter;filter();if(B.size)show(D.blocks.find(v=>v.offset)||D.blocks[0])
+</script></html>

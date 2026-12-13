@@ -1,0 +1,14 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.psl
+*.msl
+*.csl
+*.map
+*.mdb
+*.dll
+*.exe
+*.zip
+*.log
+.env*
