@@ -96,11 +96,16 @@ def channels(b):
     require(H(b,621)<=64,'Unsupported channel count')
     for _ in range(H(b,621)):
         kind=U(b,start+85);idx=H(b,start+67)
-        require(kind<4,'Unknown hardware kind')
-        name=('DIN','DOUT','AIN','AOUT')[kind]+str(idx)
+        if kind==6:
+            # PIXEL12 maps LED0 and LED1 to discrete output indices 3 and 4.
+            require(idx in (3,4),'Unknown PIXEL12 LED index')
+            name='LED'+str(idx-3)
+        else:
+            require(kind<4,'Unknown hardware kind')
+            name=('DIN','DOUT','AIN','AOUT')[kind]+str(idx)
         require(name in CHANNELS and b[start+91:start+91+len(name)*2]==name.encode('utf-16le'),'Unexpected channel label')
         j=start+195+2*(len(name)-4)
-        require(U(b,j)==(36 if kind%2 else 38) and H(b,j+52)==(17 if kind<2 else 2),'Unexpected terminal')
+        require(U(b,j)==(36 if kind in (1,3,6) else 38) and H(b,j+52)==(17 if kind in (0,1,6) else 2),'Unexpected terminal')
         out.append(dict(channel=name,id=b[j-26:j-10].hex(),direction='in' if b[j]==36 else 'out',
                         type_code=H(b,j+52),x=U(b,j-76),y=U(b,j-72),offset=j))
         start+=len(CHANNELS[name])//2
