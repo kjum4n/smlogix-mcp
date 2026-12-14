@@ -141,5 +141,17 @@ def roundtrip(path,sha256,new_name):
     status=check(data,nb,nw)
     result=dict(engine='SMLogix HVAC 3.35.0187',original=check(b,bs,ws),reloaded=status,blocks_preserved=signature(bs)==signature(nb),wires_preserved=pairs(ws)==pairs(nw),note='Native open/save only. Parameters, screens, compilation and operation are not verified.')
     result['passed']=result['blocks_preserved'] and result['wires_preserved'] and status['warnings']==0 and not result['original']['warnings']
+    if b[599:621]==bytes.fromhex('03000600020001000400140020000200000000000000') and b[623:627] in (b'\x09\0\0\0',b'\x07\0P\0'):
+        from pixel import describe
+        def pixel_signature(buf,blocks,links):
+            diag=describe(buf,blocks,links)
+            hw=sorted((c['id'],c['channel'],c['x'],c['y'],c['connections']) for c in diag['channels'])
+            ids={v['index']:v['pins'][0]['id'] for v in blocks if v['pins']}
+            values={ids[f['index']]:(f['name'],f['values'],f.get('text_or_format')) for f in diag['functions']}
+            return hw,values
+        left=pixel_signature(b,bs,ws);right=pixel_signature(data,nb,nw)
+        result.update(channels_preserved=left[0]==right[0],pixel_values_preserved=left[1]==right[1])
+        result['passed']=result['passed'] and left==right
+        result['note']='Checked graph, PIXEL channel IDs, positions and supported special block constants and display strings. Runtime not tested.'
     if new_name and result['passed']:result['copy']=save(p,data,new_name)
     return result

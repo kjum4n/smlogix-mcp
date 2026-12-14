@@ -4,11 +4,11 @@ from core import U,H,read,graph,digest,require
 from library import local
 from pathlib import Path
 
-def rootgraph(b):
+def rootgraph(b,*,first_sheet=False):
     version=U(b,32)
     if version not in (210,225) or b[19:20]!=b'P':return graph(b)
     count,total=U(b,40),U(b,44)
-    require(count<=100000 and total<=250000,'Unsupported header counts')
+    require(count<=100000 and total<=400000,'Unsupported header counts')
     if not count:return [],[]
     delta=4 if version==225 else 0
     pattern=rb'\x01[\x01\x09]\x00{3}.{16}'+(rb'\x00{4}' if delta else b'')+rb'..\x00{2}...\x00'
@@ -21,7 +21,9 @@ def rootgraph(b):
         if idx==0:seq=[]
         if idx!=len(seq):continue
         seq.append(dict(offset=i,index=idx,code=H(b,i-4),name=b[i:j].decode('utf-16le','replace'),x=U(b,j+4),y=U(b,j+8),pins=[]))
-        if len(seq)==count:result=seq[:]
+        if len(seq)==count:
+            result=seq[:]
+            if first_sheet:break
     require('result' in locals(),'Cannot isolate main sheet. Use read_fbd for raw candidates')
     wires=[]
     if total:
@@ -29,6 +31,11 @@ def rootgraph(b):
             a=m.start()+12
             if a+40>len(b) or U(b,a-4)!=len(wires):continue
             if U(b,a-16) not in (0,1):continue
+            # A trailing 9 and a zero route delta can mimic record index 9.
+            if wires and not wires[-1]['kind']:
+                prev=wires[-1]['offset']
+                boundary=prev+44+4*U(b,prev+36)
+                if boundary<=len(b) and U(b,boundary-4)==9 and a-16<boundary:continue
             if not wires and total>1 and b.find(b'\x09\0\0\0',a+32,a+4096)<0:continue
             if len(set(b[a:a+16]))<6 or len(set(b[a+16:a+32]))<6:continue
             wires.append(dict(offset=a,source=b[a:a+16].hex(),target=b[a+16:a+32].hex(),kind=U(b,a-16)))
@@ -38,7 +45,7 @@ def rootgraph(b):
     pins={};external=dict(offset=0,index=-1,name='[external pins]',code=-1,pins=[])
     blocks=[external]+result
     wanted={w[k] for w in wires for k in ('source','target')}
-    rx=re.compile(rb'[\x24\x26]\x00{3}.{16}\x09\x00{3}.{24}\x25\x00{3}',re.S)
+    rx=re.compile(rb'[\x24\x26]\x00{3}.{16}[\x08\x09]\x00{3}.{24}\x25\x00{3}',re.S)
     for k,block in enumerate(blocks):
         first=block['offset'] or max(0,result[0]['offset']-2000000)
         stop=blocks[k+1]['offset']-91-delta if k+1<len(blocks) else end
@@ -56,6 +63,12 @@ def rootgraph(b):
                 block['pins'].append(pin);pins[uid]=(block['offset'],pin)
                 break
     if not external['pins']:blocks.pop(0)
+    elif version==225 and b[599:621]==bytes.fromhex('03000600020001000400140020000200000000000000'):
+        from pixel import channels
+        try:names={c['id']:c['channel'] for c in channels(b)}
+        except (ValueError,struct.error):names={}
+        for item in external['pins']:
+            if item['id'] in names:item['label']=names[item['id']]
     for w in wires:
         for side in ('source','target'):
             w[side+'_block']=pins.get(w[side],(None,None))[0]
@@ -112,16 +125,31 @@ def check(b,bs,ws):
     if len(owners)!=sum(len(v['pins']) for v in bs):issues.append(['duplicate pin IDs'])
     return dict(**summary(b,bs,ws),warnings=len(issues),examples=issues[:60],validation='Structural only. No compiler or PLC.')
 
-def batch(path,sha256,operations,new_name=None):
+def batch(path,sha256,operations,new_name=None,*,destination=None):
     from core import shift,put,save,check_link
     import uuid
-    p,b,bs,ws=load(path)
+    creating=destination is not None
+    if creating:
+        p=local(destination)
+        require(p.suffix.lower()=='.psl' and p.parent.is_dir() and not p.exists(),'Expected new absolute PSL path')
+        b=Path(__file__).with_name('pixel12.blank').read_bytes()
+        sha256='2bf3d905e766978c7e2ec1754d480a40c13349986b104710fafa119ed2da2036'
+        bs,ws=[],[]
+        new_name=p.stem
+        require(len(operations)<=4000 and all(o['op'] in ('insert','connect','io') for o in operations),'Only insert/connect/io supported')
+        if not operations:
+            require(digest(b)==sha256,'Unknown PIXEL template')
+            return save(p,b,new_name)
+        from vendor import profiles,catalog
+        supported={(int(x['guid']),x['name']) for x in catalog(profiles()['block_pixel12'])['blocks'] if str(x['guid']).isdigit()}
+    else:
+        p,b,bs,ws=load(path)
     require(p.suffix.lower()=='.psl' and U(b,32) in (210,225) and digest(b)==sha256,'Expected current SHA256 and PSL 210/225')
-    require(0<len(operations)<=250 and ws and not check(b,bs,ws)['warnings'],'Need a recognized graph with wires')
+    require(0<len(operations)<=(4000 if creating else 600) and (creating or ws) and not check(b,bs,ws)['warnings'],'Need a recognized graph with wires')
     require(all(not w['kind'] and U(b,w['offset']+32)==1 for w in ws),'Named wires are read-only')
     nodes=[v for v in bs if v['offset']]
     extra=4 if U(b,32)==225 else 0
-    starts=[v['offset']-92-extra for v in nodes]+[ws[0]['offset']-16]
+    starts=[v['offset']-92-extra for v in nodes]+[3885 if creating else ws[0]['offset']-16]
     require(all(b[a]==0 and U(b,a+1)==9 and v['code']<0xf000 for a,v in zip(starts,nodes)),'Only flat standard blocks supported')
     head=bytearray(b[:starts[0]])
     records={v['offset']:bytearray(b[starts[k]:starts[k+1]]) for k,v in enumerate(nodes)}
@@ -132,13 +160,31 @@ def batch(path,sha256,operations,new_name=None):
         require(U(b,end-4)==9 and (k+1==len(ws) or end==ws[k+1]['offset']-16),'Unsupported wire layout')
         wires.append(bytearray(b[a-16:end]))
     template=next((x for x in wires if len(x)==68),None)
+    if creating:
+        end=3885
+        template=struct.pack('<4I32x5I',0,9,0,0,1,2,30,2,9)
     clones={};removed=set()
+    if creating:
+        import pixel
+        ports={}
+        for op in operations:
+            if op['op']!='io':continue
+            name=op['channel']
+            require(name not in ports,'Duplicate channel')
+            rec,pt=pixel.port(name,op['x'],op['y'])
+            ports[name]=rec;clones[name]={'0':pt['id']};pins[pt['id']]=pt
+        head[621:623]=struct.pack('<H',len(ports))+b''.join(ports.values())
     def pin(s):
         if ':' not in s:return s
         alias,uid=s.split(':',1)
         return clones[alias][uid]
     for op in operations:
         kind=op['op']
+        if creating and kind=='io':continue
+        if creating and kind=='insert':
+            require(type(op['x'])==type(op['y'])==int,'Use integer coordinates')
+            if 'text' in op:require(op['code']==2057,'Text requires SCREEN (str)')
+            if 'format' in op:require(op['code'] in (2049,2051),'Numeric SCREEN required')
         if kind in ('move','clone','remove'):
             off=op['block'];require(off in records and isinstance(off,int),'Use original offset once per removal')
             v=next(x for x in nodes if x['offset']==off)
@@ -156,11 +202,33 @@ def batch(path,sha256,operations,new_name=None):
         if kind=='insert':
             import donors
             require(extra==4,'Insert only supports v225 PSL')
-            raw,v=donors.records()[op['code']]
+            special=creating and op['code'] in pixel.SPECIAL
+            raw,v=pixel.special_record(op['code']) if special else donors.records()[op['code']]
             require(digest(raw)==op['record_hash'],'Refresh insertable_blocks')
             buf=bytearray(b[:64]+raw)
             shift(buf,buf,v,dict(dx=op['x']-v['x'],dy=op['y']-v['y']))
             rec=buf[64:]
+            if creating:
+                require((op['code'],v['name']) in supported,'Unknown PIXEL block')
+                for key,value in op.get('values',{}).items():
+                    k=int(key)
+                    require(0<=k<len(v['pins']),'Invalid pin key')
+                    if special:
+                        require(k in pixel.SPECIAL[v['code']][2],'Reserved pin')
+                        if v['code']==1816:require(k==0 and 1<=value<=300,'Seconds range 1..300')
+                        if v['code']==1536 and k==1:require(1<=value<=32767,'Delay range')
+                        if v['code']==2561 and k==14:require(value==0,'One EEPROM slot only')
+                        if v['code'] in pixel.DISPLAYS:
+                            if k==2:require(0<=value<20,'Column range 0..19')
+                            if k==3:require(0<=value<4,'Row range 0..3')
+                            if v['code']==2057 and k==1:require(value==0,'Single text entry')
+                    pin_data=v['pins'][k]
+                    require(pin_data['direction']=='in','Only input constants supported')
+                    fmt={17:'?',2:'h',3:'i',4:'f'}[pin_data['type_code']]
+                    if fmt=='?':require(type(value)==bool,'Boolean required')
+                    elif fmt=='f':require(type(value) in (int,float) and abs(value)<3.4e38,'Finite real required')
+                    else:require(type(value)==int and -2**(8*struct.calcsize(fmt)-1)<=value<2**(8*struct.calcsize(fmt)-1),'Integer out of range')
+                    struct.pack_into('<'+fmt,rec,pin_data['offset']-64+54,value)
         if kind in ('clone','insert'):
             alias=op['alias'];require(re.fullmatch(r'[A-Za-z]\w{0,31}',alias) and alias not in clones,'Use unique clone alias')
             clones[alias]={}
@@ -172,6 +240,9 @@ def batch(path,sha256,operations,new_name=None):
                     clones[alias][uid]=fresh.hex();pins[fresh.hex()]=dict(orig,id=fresh.hex())
             if kind=='insert':
                 clones[alias]={str(k):clones[alias][x['id']] for k,x in enumerate(v['pins'])}
+            if kind=='insert' and special:
+                clones[alias]={k:u for k,u in clones[alias].items() if int(k) in pixel.SPECIAL[v['code']][2]}
+                if v['code'] in pixel.DISPLAYS:rec=pixel.screen(rec,v,op,len(records))
             records[alias]=rec
         elif kind in ('connect','disconnect','redirect'):
             t=pin(op['target']);found=[x for x in wires if x[32:48].hex()==t]
@@ -184,13 +255,16 @@ def batch(path,sha256,operations,new_name=None):
             else:line=found[0]
             line[16:48]=check_link(pins,s,t)
         else:raise ValueError('Unknown operation')
-    require(records and wires and sum(map(len,records.values()))+sum(map(len,wires))+len(head)+len(b)-end<=64*1024**2,'Keep at least one block and wire within 64 MiB')
+    require((records or (creating and ports and not wires)) and (creating or wires) and sum(map(len,records.values()))+sum(map(len,wires))+len(head)+len(b)-end<=64*1024**2,'Keep at least one block and wire within 64 MiB')
     put(head,40,len(records));put(head,44,len(wires))
     for i,rec in enumerate(records.values()):put(rec,84+extra,i)
     for i,line in enumerate(wires):put(line,12,i)
     out=bytes(head)+b''.join(records.values())+b''.join(wires)+b[end:]
     nb,nw=rootgraph(out);result=check(out,nb,nw)
     require(not result['warnings'] and [(w['source'],w['target']) for w in nw]==[(x[16:32].hex(),x[32:48].hex()) for x in wires],'Graph verification failed')
+    if creating:
+        result['channels']=pixel.channels(out)
+        require([c['channel'] for c in result['channels']]==list(ports),'Channel mismatch')
     result.pop('sha256')
     result.update(preview=new_name is None,aliases=clones if new_name else list(clones))
     if new_name is not None:result.update(save(p,out,new_name))
@@ -223,4 +297,3 @@ def export(path,destination):
     with dest.open('xb') as f:f.write(raw)
     require(dest.read_bytes()==raw,'Export failed')
     return dict(path=str(dest),bytes=len(raw),summary=payload['summary'])
-

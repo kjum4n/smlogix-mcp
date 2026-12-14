@@ -10,7 +10,7 @@ def pool(stamp):
     raw=(runtime()/'data_b.csl').read_bytes()
     require(U(raw,32)==225,'Unsupported HVAC template')
     known={int(r['guid']):r for r in catalog(profiles()['block_s4'])['blocks'] if str(r['guid']).isdigit()}
-    allowed=re.compile(r'^(?:AND|OR|NOT|XOR|AND-NOT|OR-NOT|XOR-NOT|Raise|Fall|Fronts|RS|SR|D|T|CTU|CTD|CMP|MUX|ADD|SUB|MUL|DIV|ABS|MIN MAX|ROUND|COS|SIN|SQRT|POW|ATAN|TON|TOF|TP|REG)(?: \([a-z0-9]+\))?$')
+    allowed=re.compile(r'^(?:AND|OR|NOT|XOR|AND-NOT|OR-NOT|XOR-NOT|Raise|Fall|Fronts|RS|SR|D|T|CTU|CTD|CMP|MUX|ADD|SUB|MUL|DIV|ABS|MIN MAX|ROUND|COS|SIN|SQRT|POW|ATAN|bool->int|int->real|real->int|TON|TOF|TP|REG)(?: \([a-z0-9]+\))?$')
     rx=rb"\x09\x00\x00\x00....\x00{4}\x01\x00{3}\x01\x00{3}\xff{4}"
     found=collections.defaultdict(list)
     anchors=[m.start()-1 for m in re.finditer(rx,raw,re.S)]

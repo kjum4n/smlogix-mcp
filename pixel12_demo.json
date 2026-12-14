@@ -1,0 +1,303 @@
+{
+  "blocks": [
+    {
+      "channel": "DIN0",
+      "x": 99200,
+      "y": 99500
+    },
+    {
+      "channel": "DIN1",
+      "x": 99200,
+      "y": 99645
+    },
+    {
+      "channel": "DIN2",
+      "x": 99200,
+      "y": 99790
+    },
+    {
+      "channel": "DIN3",
+      "x": 99200,
+      "y": 99935
+    },
+    {
+      "channel": "DIN4",
+      "x": 99200,
+      "y": 100080
+    },
+    {
+      "channel": "DIN5",
+      "x": 99200,
+      "y": 100225
+    },
+    {
+      "channel": "DOUT0",
+      "x": 101400,
+      "y": 100370
+    },
+    {
+      "channel": "DOUT1",
+      "x": 101400,
+      "y": 100515
+    },
+    {
+      "channel": "DOUT2",
+      "x": 101400,
+      "y": 100660
+    },
+    {
+      "channel": "AIN0",
+      "x": 99200,
+      "y": 100805
+    },
+    {
+      "channel": "AIN1",
+      "x": 99200,
+      "y": 100950
+    },
+    {
+      "channel": "AIN2",
+      "x": 99200,
+      "y": 101095
+    },
+    {
+      "channel": "AIN3",
+      "x": 99200,
+      "y": 101240
+    },
+    {
+      "channel": "AIN4",
+      "x": 99200,
+      "y": 101385
+    },
+    {
+      "channel": "AIN5",
+      "x": 99200,
+      "y": 101530
+    },
+    {
+      "channel": "AOUT0",
+      "x": 101400,
+      "y": 101675
+    },
+    {
+      "channel": "AOUT1",
+      "x": 101400,
+      "y": 101820
+    },
+    {
+      "alias": "tick",
+      "code": 1816,
+      "x": 99700,
+      "y": 99700,
+      "values": {
+        "0": 5
+      }
+    },
+    {
+      "alias": "delay",
+      "code": 1536,
+      "x": 99945,
+      "y": 99700,
+      "values": {}
+    },
+    {
+      "alias": "lock",
+      "code": 1,
+      "x": 100190,
+      "y": 99700,
+      "values": {
+        "1": false
+      }
+    },
+    {
+      "alias": "memory",
+      "code": 2561,
+      "x": 99945,
+      "y": 99920,
+      "values": {
+        "5": false,
+        "7": false,
+        "11": 25,
+        "14": 0
+      }
+    },
+    {
+      "alias": "zero",
+      "code": 521,
+      "x": 100190,
+      "y": 100140,
+      "values": {
+        "1": 0
+      }
+    },
+    {
+      "alias": "keys",
+      "code": 2185,
+      "x": 99700,
+      "y": 100360,
+      "values": {}
+    },
+    {
+      "alias": "title",
+      "code": 2057,
+      "x": 100435,
+      "y": 99700,
+      "values": {
+        "0": true,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      },
+      "text": "ПИКСЕЛЬ  СТЕНД"
+    },
+    {
+      "alias": "sample",
+      "code": 2049,
+      "x": 100435,
+      "y": 99920,
+      "values": {
+        "0": true,
+        "2": 0,
+        "3": 1
+      },
+      "format": "%d"
+    },
+    {
+      "alias": "number",
+      "code": 2051,
+      "x": 100435,
+      "y": 100140,
+      "values": {
+        "0": true,
+        "1": 25.0,
+        "2": 0,
+        "3": 2
+      },
+      "format": "%.1f"
+    },
+    {
+      "alias": "button",
+      "code": 2049,
+      "x": 100435,
+      "y": 100360,
+      "values": {
+        "0": true,
+        "2": 0,
+        "3": 3
+      },
+      "format": "%d"
+    },
+    {
+      "timer": "TON",
+      "alias": "time0",
+      "seconds": 10,
+      "source": "DIN1:0",
+      "x": 99600,
+      "y": 100700
+    },
+    {
+      "alias": "stop0",
+      "code": 1,
+      "x": 100540,
+      "y": 100700,
+      "values": {
+        "1": false
+      }
+    },
+    {
+      "timer": "TOF",
+      "alias": "time1",
+      "seconds": 15,
+      "source": "DIN2:0",
+      "x": 99600,
+      "y": 101060
+    },
+    {
+      "alias": "stop1",
+      "code": 1,
+      "x": 100540,
+      "y": 101060,
+      "values": {
+        "1": false
+      }
+    },
+    {
+      "alias": "mem2",
+      "code": 2561,
+      "x": 100100,
+      "y": 100400,
+      "values": {
+        "5": false,
+        "7": false,
+        "11": 123
+      }
+    },
+    {
+      "alias": "read2",
+      "code": 2049,
+      "x": 100450,
+      "y": 100400,
+      "values": {
+        "0": false,
+        "2": 8,
+        "3": 1
+      },
+      "format": "%d"
+    }
+  ],
+  "links": [
+    {
+      "source": "tick:1",
+      "target": "delay:1"
+    },
+    {
+      "source": "DIN0:0",
+      "target": "delay:3"
+    },
+    {
+      "source": "delay:5",
+      "target": "lock:0"
+    },
+    {
+      "source": "lock:2",
+      "target": "DOUT0:0"
+    },
+    {
+      "source": "AIN0:0",
+      "target": "zero:0"
+    },
+    {
+      "source": "zero:2",
+      "target": "AOUT0:0"
+    },
+    {
+      "source": "memory:20",
+      "target": "sample:1"
+    },
+    {
+      "source": "keys:3",
+      "target": "button:1"
+    },
+    {
+      "source": "time0:Q",
+      "target": "stop0:0"
+    },
+    {
+      "source": "stop0:2",
+      "target": "DOUT1:0"
+    },
+    {
+      "source": "time1:Q",
+      "target": "stop1:0"
+    },
+    {
+      "source": "stop1:2",
+      "target": "DOUT2:0"
+    },
+    {
+      "source": "mem2:20",
+      "target": "read2:1"
+    }
+  ]
+}
